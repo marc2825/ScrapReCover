@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import json
+import math
 import os
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -14,7 +15,7 @@ from image_handler import ImageHandler
 # Please ensure the camera is parallel to the surface.
 
 DEFAULT_CANVAS_SIZE = 500
-MAX_DISPLAY_SIZE_DEFAULT = 600 # SCALE_DIVISOR is applied after the scale down of the image 
+MAX_DISPLAY_SIZE_DEFAULT = 600 # New-image calibration uses the display-sized image.
 POINT_RADIUS = 3
 PREVIEW_LINE_WIDTH = 2
 SCALE_DIVISOR_DEFAULT = 11.0 # Set magnification ratio based on predefined camera-scrap distance (configurable via config.json).
@@ -68,10 +69,11 @@ class PolygonModel:
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
+        self.scale_divisor = config.scale_divisor
         self.image_handler = ImageHandler(config.max_display_size)
         self.points: PointList = []
         self.original_points: Optional[PointList] = None
-        self.original_centroid: Optional[Tuple[float, float]] = None
+        self.original_origin: Optional[Tuple[float, float]] = None
         self.history: List[PointList] = []
         self.saved = False
 
@@ -80,30 +82,38 @@ class PolygonModel:
         texture_path = os.path.join(self.config.temp_dir, TEMP_TEXTURE_FILENAME)
 
         raw_points: Optional[PointList] = None
+        edit_origin = None
         if os.path.exists(points_path):
             with open(points_path, 'r', encoding='utf-8-sig') as f:
                 data = json.load(f)
             raw_points = self._parse_points(data)
+            if isinstance(data, dict) and "scale_divisor" in data and "origin" in data:
+                self.scale_divisor = float(data["scale_divisor"])
+                origins = self._parse_points([data["origin"]])
+                edit_origin = origins[0]
+                if not math.isfinite(self.scale_divisor) or self.scale_divisor <= 0.0:
+                    raise ValueError("Scale divisor must be positive and finite")
+                if not all(math.isfinite(value) for value in edit_origin):
+                    raise ValueError("Origin must be finite")
 
         if os.path.exists(texture_path):
             self.image_handler.load(texture_path)
 
         if raw_points is not None:
             if self.image_handler.has_image():
-                display_size = self.image_handler.get_display_size()
-                raw_points = self._normalize_points_to_image(raw_points, display_size)
-                self.points = raw_points
+                self.points = [self.image_handler.source_to_display(point) for point in raw_points]
             else:
                 self.points = raw_points
             self.original_points = list(self.points)
-            self.original_centroid = centroid(self.points) if self.points else None
+            self.original_origin = edit_origin if edit_origin is not None else (centroid(raw_points) if raw_points else None)
         self.history = []
 
     def load_image(self, path: str) -> None:
         self.image_handler.load(path)
         self.points = []
         self.original_points = None
-        self.original_centroid = None
+        self.original_origin = None
+        self.scale_divisor = self.config.scale_divisor
         self.history = []
         self.saved = False
 
@@ -138,17 +148,20 @@ class PolygonModel:
         return self.points
 
     def get_source_points(self) -> PointList:
-        return self.points
+        if self.config.mode != "edit":
+            return self.points
+        return [self.image_handler.display_to_source(point) for point in self.points]
 
     def get_scaled_points(self) -> PointList:
         if not self.points:
             return []
-        if self.config.mode == "edit" and self.original_centroid is not None:
-            center = self.original_centroid
+        source_points = self.get_source_points()
+        if self.config.mode == "edit" and self.original_origin is not None:
+            center = self.original_origin
         else:
-            center = centroid(self.points)
-        scale_factor = 1.0 / self.config.scale_divisor
-        return scale_points(self.points, scale_factor, center)
+            center = centroid(source_points)
+        scale_factor = 1.0 / self.scale_divisor
+        return scale_points(source_points, scale_factor, center)
 
     def save(self) -> str:
         self._validate_save()
@@ -173,8 +186,8 @@ class PolygonModel:
             raise ValueError("No image has been loaded")
         if len(self.points) < 3:
             raise ValueError("A polygon requires at least 3 vertices")
-        if self.config.scale_divisor <= 0.0:
-            raise ValueError("Scale divisor must be positive")
+        if not math.isfinite(self.scale_divisor) or self.scale_divisor <= 0.0:
+            raise ValueError("Scale divisor must be positive and finite")
 
     def _resolve_save_dir(self) -> str:
         if self.config.mode == "edit":
@@ -185,13 +198,8 @@ class PolygonModel:
 
     def _build_save_payload(self) -> SavePayload:
         source_points = self.get_source_points()
-        if self.config.mode == "edit" and self.original_centroid is not None:
-            center = self.original_centroid
-        else:
-            center = centroid(source_points)
-        scale_factor = 1.0 / self.config.scale_divisor
-        scaled_points = scale_points(source_points, scale_factor, center)
-        texture = self.image_handler.make_texture(source_points)
+        scaled_points = self.get_scaled_points()
+        texture = self.image_handler.make_texture(source_points, use_source_image=self.config.mode == "edit")
         return SavePayload(scaled_points=scaled_points, texture=texture)
 
     def _write_points_json(self, save_dir: str, points: PointList) -> None:

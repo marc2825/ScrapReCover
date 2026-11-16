@@ -1,3 +1,4 @@
+#include <exception>
 #include <string>
 
 #include <Siv3D.hpp>
@@ -11,7 +12,12 @@
 
 void Main() {
     const std::string config_path = "../assets/config.json";
-    Config::LoadConfig(config_path);
+    try {
+        Config::LoadConfig(config_path);
+    } catch (const std::exception& e) {
+        System::MessageBoxOK(Unicode::FromUTF8(e.what()), U"Configuration Error");
+        return;
+    }
 
     CanvasModel &model = CanvasModel::Get();
     UIManager ui(model);

@@ -23,6 +23,7 @@ class CanvasModel {
         std::vector<MyPolygon> &GetUnplacedPolygons();
         const std::vector<MyPolygon> &GetUnplacedPolygonsConst() const;
         int GetUnplacedPolygonNum() const;
+        int AllocatePolygonIndex() { return next_polygon_index_++; }
         void LoadAllScraps();
         void LoadNewScraps();
         void GeneratePolygons(int num = 1);
@@ -82,6 +83,7 @@ class CanvasModel {
         CanvasModel() = default;
 
         std::vector<MyPolygon> unplaced_polygons_;
+        int next_polygon_index_ = 0;
         std::vector<CanvasState> canvas_states_;
         int current_canvas_index_ = 0;
 

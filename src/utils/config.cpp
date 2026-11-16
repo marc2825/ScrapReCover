@@ -1,6 +1,8 @@
 #include "utils/config.hpp"
 
 #include <filesystem>
+#include <limits>
+#include <stdexcept>
 
 nlohmann::json Config::config_data_;
 nlohmann::json Config::pattern_shape_data_;
@@ -19,15 +21,84 @@ T GetOr(const Json &j, const std::string &key, const T &fallback) {
         return fallback;
     }
 }
+
+void ValidateRequiredSettings(const nlohmann::json& data) {
+    const auto required = [&](const char* key) -> const nlohmann::json& {
+        const nlohmann::json::json_pointer pointer(key);
+        if (!data.contains(pointer)) {
+            throw std::runtime_error(std::string("Missing required setting: ") + key);
+        }
+        return data.at(pointer);
+    };
+    const auto integer = [&](const char* key) {
+        const auto& value = required(key);
+        if (!value.is_number_integer() ||
+            value.get<double>() < std::numeric_limits<int>::min() ||
+            value.get<double>() > std::numeric_limits<int>::max()) {
+            throw std::runtime_error(std::string("Expected an integer at ") + key);
+        }
+    };
+    for (const auto* key : {
+        "/seeds/seed0", "/seeds/seed1", "/ui_size/window/width", "/ui_size/window/height",
+        "/ui_size/canvas_ui/x", "/ui_size/canvas_ui/y", "/ui_size/canvas_ui/size",
+        "/ui_size/unplaced_ui/x", "/ui_size/unplaced_ui/y", "/ui_size/unplaced_ui/width", "/ui_size/unplaced_ui/height",
+        "/ui_size/control_ui/x", "/ui_size/control_ui/y", "/ui_size/control_ui/width", "/ui_size/control_ui/height",
+        "/canvas/margin", "/canvas/layout_size", "/unplaced_list/icon_size", "/unplaced_list/margin",
+        "/font/font_base/size", "/button/width", "/button/height", "/button/margin", "/hyperparameter/steps"
+    }) {
+        integer(key);
+    }
+    if (data.at("canvas").contains("num_canvases")) {
+        integer("/canvas/num_canvases");
+    }
+    for (const auto* key : {"/ui_size/window/title", "/font/font_base/type"}) {
+        if (!required(key).is_string()) {
+            throw std::runtime_error(std::string("Expected a string at ") + key);
+        }
+    }
+    for (const auto* key : {"/generate_polygon/is_large", "/generate_polygon/is_rectangle"}) {
+        if (!required(key).is_boolean()) {
+            throw std::runtime_error(std::string("Expected a boolean at ") + key);
+        }
+    }
+    for (const auto* key : {
+        "/ui_size/window/width", "/ui_size/window/height", "/ui_size/canvas_ui/size",
+        "/ui_size/unplaced_ui/width", "/ui_size/unplaced_ui/height",
+        "/ui_size/control_ui/width", "/ui_size/control_ui/height",
+        "/canvas/layout_size", "/unplaced_list/icon_size", "/font/font_base/size",
+        "/button/width", "/button/height", "/hyperparameter/steps"
+    }) {
+        if (required(key).get<int>() <= 0) {
+            throw std::runtime_error(std::string("Expected a positive value at ") + key);
+        }
+    }
+    for (const auto* key : {"/canvas/margin", "/unplaced_list/margin", "/button/margin"}) {
+        if (required(key).get<int>() < 0) {
+            throw std::runtime_error(std::string("Expected a nonnegative value at ") + key);
+        }
+    }
+    if (2LL * required("/canvas/margin").get<int>() + required("/canvas/layout_size").get<int>() > std::numeric_limits<int>::max()) {
+        throw std::runtime_error("Canvas size exceeds the integer range");
+    }
+    if (required("/unplaced_list/icon_size").get<long long>() + required("/unplaced_list/margin").get<int>() > required("/ui_size/unplaced_ui/width").get<int>()) {
+        throw std::runtime_error("Unplaced UI width must fit at least one icon plus its margin");
+    }
+}
 } // namespace
 
 void Config::LoadConfig(const std::string& path) {
-    std::ifstream file(path);
-    if (!file) {
-        std::cerr << "Failed to open config file: " << path << std::endl;
-        return;
+    try {
+        std::ifstream file(path);
+        if (!file) {
+            throw std::runtime_error("Cannot open the file");
+        }
+        nlohmann::json data;
+        file >> data;
+        ValidateRequiredSettings(data);
+        config_data_ = std::move(data);
+    } catch (const std::exception& e) {
+        throw std::runtime_error("Failed to load config '" + path + "': " + e.what());
     }
-    file >> config_data_;
 
     pattern_shape_data_ = nlohmann::json::object();
     try {
@@ -38,6 +109,7 @@ void Config::LoadConfig(const std::string& path) {
             pattern_file >> pattern_shape_data_;
         }
     } catch (const std::exception& e) {
+        pattern_shape_data_ = nlohmann::json::object();
         std::cerr << "Failed to load pattern_shape.json: " << e.what() << std::endl;
     }
 

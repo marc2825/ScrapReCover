@@ -104,7 +104,7 @@ void TryAppendScrapFromFolder(const FilePath& folder,
 
     unplaced_polygons.emplace_back(
         MyPolygon(cur_poly,
-                  static_cast<int>(unplaced_polygons.size()),
+                  CanvasModel::Get().AllocatePolygonIndex(),
                   Palette::Black,
                   texture_path));
 }
@@ -296,8 +296,11 @@ bool CanvasModel::IsLocked(int index) const {
 void CanvasModel::SetLocked(int index, bool locked) {
     auto &state = CurrentCanvasState();
     auto &flags = state.is_locked;
-    if (index < 0 || index >= static_cast<int>(flags.size())) {
+    if (index < 0) {
         return;
+    }
+    if (index >= static_cast<int>(flags.size())) {
+        flags.resize(index + 1, false);
     }
     if (flags[index] == locked) {
         return;

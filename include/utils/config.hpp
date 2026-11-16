@@ -24,7 +24,7 @@ class Config {
         static inline int GetCanvasUIX() { return config_data_["ui_size"]["canvas_ui"]["x"].get<int>(); }
         static inline int GetCanvasUIY() { return config_data_["ui_size"]["canvas_ui"]["y"].get<int>(); }
         static inline int GetCanvasUISize() { return config_data_["ui_size"]["canvas_ui"]["size"].get<int>(); }
-        static inline int GetCanvasUIRatio() { return ui_ratio_; }
+        static inline double GetCanvasUIRatio() { return ui_ratio_; }
 
         // layout_size: the inner usable area
         // canvas_size: the outer usable area (= margin + layout_size + margin)
@@ -45,7 +45,7 @@ class Config {
 
         static inline int GetUnplacedIconSize() { return config_data_["unplaced_list"]["icon_size"].get<int>(); }
         static inline int GetUnplacedMargin() { return config_data_["unplaced_list"]["margin"].get<int>(); }
-        static inline int GetUnplacedIconRatio() { return icon_ratio_; }
+        static inline double GetUnplacedIconRatio() { return icon_ratio_; }
         static double GetPlacedWheelRotateRad();
         static int GetUnplacedScrollStep();
 

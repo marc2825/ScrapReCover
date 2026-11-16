@@ -120,5 +120,5 @@ MyPolygon PolygonGenerator(bool is_large, bool is_rectangle, int v_min, int v_ma
     int b = color_dist(CanvasModel::Get().GetRngShapeGen());
     Color color(r, g, b);
 
-    return MyPolygon(polygon, CanvasModel::Get().GetUnplacedPolygonNum(), color);
+    return MyPolygon(polygon, CanvasModel::Get().AllocatePolygonIndex(), color);
 }

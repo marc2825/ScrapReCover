@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <numeric>
+#include <optional>
 #include <random>
 
 #include "algorithm/eval_functions.hpp"
@@ -61,7 +62,7 @@ std::vector<float> BuildUnplacedWeights(const std::vector<MyPolygon> &unplaced) 
     return weights;
 }
 
-NeighborhoodOp Neighborhood() {
+std::optional<NeighborhoodOp> Neighborhood() {
     NeighborhoodOp op;
     std::discrete_distribution<int> op_dist(Hyperparameter::P.begin(), Hyperparameter::P.end());
     std::discrete_distribution<int> op_dist_no(Hyperparameter::noP.begin(),
@@ -124,6 +125,9 @@ NeighborhoodOp Neighborhood() {
         op.idx1 = index_dist1(model.GetRngOpt());
 
     } else if (op.op == OperationType::ADD) {
+        if (unplaced_polygons_.empty() || Config::GetLayoutSize() <= 0) {
+            return std::nullopt;
+        }
         const auto unplaced_weights = BuildUnplacedWeights(unplaced_polygons_);
         std::discrete_distribution<> index_dist2(unplaced_weights.begin(), unplaced_weights.end());
         op.idx2 = index_dist2(model.GetRngOpt());
@@ -134,11 +138,13 @@ NeighborhoodOp Neighborhood() {
         std::uniform_int_distribution<int> pos_dist(0, Config::GetLayoutSize() - 1);
         const auto &mask = model.GetPatternMaskConst();
         int offset = Config::GetCanvasMargin();
+        constexpr int max_attempts = 1000;
         int attempts = 0;
         int px = offset;
         int py = offset;
         bool found = false;
-        while (!found) {
+        while (!found && attempts < max_attempts) {
+            ++attempts;
             int sx = pos_dist(model.GetRngOpt());
             int sy = pos_dist(model.GetRngOpt());
             px = sx + offset;
@@ -146,6 +152,9 @@ NeighborhoodOp Neighborhood() {
             if (px >= 0 && px < mask.width() && py >= 0 && py < mask.height() && mask[px][py]) {
                 found = true;
             }
+        }
+        if (!found) {
+            return std::nullopt;
         }
         op.pos_x = px;
         op.pos_y = py;
@@ -160,7 +169,7 @@ bool Acceptance(int iter, long long cur_loss, long long nxt_loss,
                 int maxiter = CanvasModel::Get().GetMaxIteration());
 
 void SimulatedAnnealingStep() {
-    NeighborhoodOp nb = Neighborhood();
+    const auto neighborhood = Neighborhood();
     auto &model = CanvasModel::Get();
     auto &placed_polygons = model.GetPlacedPolygons();
     auto &unplaced_polygons_ = model.GetUnplacedPolygons();
@@ -171,6 +180,10 @@ void SimulatedAnnealingStep() {
     OptInfo::State &opt_state = OptInfo::Current();
 
     iteration++;
+    if (!neighborhood) {
+        return;
+    }
+    const NeighborhoodOp &nb = *neighborhood;
 
     long long nxt_loss = cur_loss;
     int nxt_empty_count = cur_empty_count;

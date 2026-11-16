@@ -265,9 +265,11 @@ bool UIManager::LaunchMeasureScrap(const String& mode, const int index) {
 
             Array<Vec2> adjusted_vertices;
             adjusted_vertices.reserve(scaled_vertices.size());
+            Vec2 edit_origin;
 
             if (has_texture) {
                 const Vec2 offset(-min_x, -min_y);
+                edit_origin = offset;
                 for (const auto& v : scaled_vertices) {
                     adjusted_vertices.push_back(v + offset);
                 }
@@ -285,6 +287,7 @@ bool UIManager::LaunchMeasureScrap(const String& mode, const int index) {
                 const int image_width = std::max(1, static_cast<int>(std::ceil(half_width * 2.0)));
                 const int image_height = std::max(1, static_cast<int>(std::ceil(half_height * 2.0)));
                 const Vec2 offset(image_width * 0.5 - centroid.x, image_height * 0.5 - centroid.y);
+                edit_origin = offset;
                 for (const auto& v : scaled_vertices) {
                     adjusted_vertices.push_back(v + offset);
                 }
@@ -319,7 +322,12 @@ bool UIManager::LaunchMeasureScrap(const String& mode, const int index) {
             }
             std::ofstream points_stream(points_path.narrow());
             if (points_stream) {
-                points_stream << points_json.dump(2);
+                const nlohmann::json edit_json = {
+                    {"points", points_json},
+                    {"scale_divisor", scale_divisor},
+                    {"origin", {edit_origin.x, edit_origin.y}}
+                };
+                points_stream << edit_json.dump(2);
             } else {
                 std::cerr << "Failed to write polygon_points.json: "
                           << points_path.narrow()

@@ -56,14 +56,16 @@ class ImageHandler:
             return point
         return (point[0] * self.display_scale, point[1] * self.display_scale)
 
-    def make_texture(self, source_points: List[Tuple[float, float]]) -> Image.Image:
-        if not self.display_image:
-            raise ValueError("No display image loaded")
-        mask = Image.new('L', self.display_image.size, 0)
+    def make_texture(self, source_points: List[Tuple[float, float]], *,
+                     use_source_image: bool = False) -> Image.Image:
+        image = self.source_image if use_source_image else self.display_image
+        if image is None:
+            raise ValueError("No image loaded")
+        mask = Image.new('L', image.size, 0)
         draw = ImageDraw.Draw(mask)
         draw.polygon(source_points, fill=MASK_FILL)
 
-        rgba_image = self.display_image.convert("RGBA")
+        rgba_image = image.convert("RGBA")
         rgba_image.putalpha(mask)
 
         bbox = mask.getbbox()

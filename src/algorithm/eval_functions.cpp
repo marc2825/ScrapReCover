@@ -70,10 +70,13 @@ long long EvalSingle(int x, int y) {
 
 // Update differentially
 void CanvasCountUpdate(int x, int y, int diff, long long &loss, int &empty_count, int &waste) {
+    auto &canvas_placement_count = CanvasModel::Get().GetCanvasPlacementCount();
+    if (x < 0 || y < 0 || x >= canvas_placement_count.height() || y >= canvas_placement_count.width()) {
+        return;
+    }
     loss -= EvalSingle(x, y);
     empty_count -= IsEmpty(x, y);
     waste -= CalcWasteSingle(x, y);
-    auto &canvas_placement_count = CanvasModel::Get().GetCanvasPlacementCount();
     canvas_placement_count[x][y] += diff;
     loss += EvalSingle(x, y);
     empty_count += IsEmpty(x, y);
